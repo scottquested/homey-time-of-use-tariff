@@ -51,6 +51,11 @@
     <div class="homey-form-group">
       <label class="homey-form-label" for="staleMinutes" data-i18n="settings.meter_stale"></label>
       <input class="homey-form-input" id="staleMinutes" type="number" min="5" step="5" />
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="lateMinutes" data-i18n="settings.meter_late"></label>
+      <input class="homey-form-input" id="lateMinutes" type="number" min="0" step="1" />
+      <p class="homey-form-hint" data-i18n="settings.meter_late_hint"></p>
       <p class="homey-form-hint" data-i18n="settings.meter_hint"></p>
     </div>
   </fieldset>
@@ -149,6 +154,7 @@
         $('apiKey').value = (await get('apiKey')) || '';
         $('unit').value = (await get('unit')) || 'auto';
         $('staleMinutes').value = (await get('staleMinutes')) || 90;
+        $('lateMinutes').value = (await get('lateMinutes')) ?? 5;
         $('clock').value = (await get('clock')) || 'local';
         savedCap = (await get('capabilityId')) || 'tariff';
         for (const r of ((await get('schedule')) || [])) scheduleRow(r);
@@ -173,6 +179,7 @@
           await set('capabilityId', $('capabilityId').value || 'tariff');
           await set('unit', $('unit').value);
           await set('staleMinutes', Number($('staleMinutes').value) || 90);
+          await set('lateMinutes', $('lateMinutes').value === '' ? 5 : Number($('lateMinutes').value));
           await set('schedule', schedule);
           await set('clock', $('clock').value);
         } catch (err) {

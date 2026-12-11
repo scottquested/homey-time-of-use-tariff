@@ -25,6 +25,7 @@ const DEFAULTS = {
   capabilityId: 'tariff',
   unit: 'auto', // 'auto' | 'pence' | 'pounds': what the meter reports
   staleMinutes: 90, // meter value older than this -> schedule
+  lateMinutes: 5, // meter still on its old price this long after a schedule switch -> schedule
   schedule: [], // [{ from: 'HH:MM', price: pence }]
   clock: 'local', // 'local' (Homey's time zone) | 'gmt' (GMT all year, as some Economy 7 meters switch)
 };
@@ -74,6 +75,7 @@ class TariffApp extends Homey.App {
     }
     c.apiKey = String(c.apiKey).trim();
     c.staleMinutes = Number(c.staleMinutes) || DEFAULTS.staleMinutes;
+    c.lateMinutes = Number.isFinite(Number(c.lateMinutes)) ? Number(c.lateMinutes) : DEFAULTS.lateMinutes;
     c.schedule = (Array.isArray(c.schedule) ? c.schedule : [])
       .map((r) => ({ from: r.from, at: minutes(r.from), price: Number(r.price) }))
       .filter((r) => r.at !== null && Number.isFinite(r.price) && r.price >= 0)
@@ -107,20 +109,23 @@ class TariffApp extends Homey.App {
     return c.clock === 'gmt' ? 'UTC' : this.homey.clock.getTimezone();
   }
 
-  nowMinutes(c) {
-    const [h, m] = new Intl.DateTimeFormat('en-GB', {
-      timeZone: this.timeZone(c), hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  // Seconds since midnight in the schedule's time zone.
+  nowSeconds(c) {
+    const [h, m, s] = new Intl.DateTimeFormat('en-GB', {
+      timeZone: this.timeZone(c), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
     }).format(new Date()).split(':').map(Number);
-    return h * 60 + m;
+    return h * 3600 + m * 60 + s;
   }
 
   // The schedule's rate now: the last one that started at or before now, else the day's last (it runs past midnight).
+  // `since` = seconds since that rate started.
   scheduleNow(c) {
     if (!c.schedule.length) return null;
-    const now = this.nowMinutes(c);
+    const now = this.nowSeconds(c);
     let r = c.schedule[c.schedule.length - 1];
-    for (const x of c.schedule) if (x.at <= now) r = x;
-    return { price: r.price / 100, source: 'schedule', detail: `from ${r.from}` };
+    for (const x of c.schedule) if (x.at * 60 <= now) r = x;
+    const since = (now - r.at * 60 + 86400) % 86400;
+    return { price: r.price / 100, source: 'schedule', detail: `from ${r.from}`, since };
   }
 
   toPounds(value, unit) {
@@ -133,6 +138,7 @@ class TariffApp extends Homey.App {
   async wanted(c) {
     this.state.meter = null;
     this.state.note = null;
+    const sched = this.scheduleNow(c);
     if (c.deviceId) {
       try {
         const dev = await this.api('GET', `/api/manager/devices/device/${encodeURIComponent(c.deviceId)}`);
@@ -145,7 +151,19 @@ class TariffApp extends Homey.App {
         const ageMin = Math.round((Date.now() - updated) / 60000);
         this.state.meter = { name: dev.name, value: cap.value, updated: updated ? new Date(updated).toISOString() : null, ageMin };
         if (typeof cap.value === 'number' && Number.isFinite(cap.value) && ageMin <= c.staleMinutes) {
-          return { price: this.toPounds(cap.value, c.unit), source: 'meter', detail: dev.name };
+          const meterPrice = this.toPounds(cap.value, c.unit);
+          // A late meter: the schedule has switched rate, the meter's price differs and hasn't changed since the
+          // switch, and the grace time is up. Use the schedule until the meter changes (after which the meter wins,
+          // so a meter whose rates differ from the schedule, e.g. after a price rise, still has the final say).
+          if (sched && round4(meterPrice) !== round4(sched.price)) {
+            const switchedAt = Date.now() - sched.since * 1000;
+            const tariffChanged = cap.lastUpdated ? new Date(cap.lastUpdated).getTime() : 0;
+            if (tariffChanged < switchedAt && sched.since >= c.lateMinutes * 60) {
+              this.state.note = `meter still on ${pence(meterPrice)}p since the ${sched.detail.replace('from ', '')} switch`;
+              return { ...sched, detail: `${sched.detail}, meter late` };
+            }
+          }
+          return { price: meterPrice, source: 'meter', detail: dev.name };
         }
         this.state.note = typeof cap.value !== 'number'
           ? `meter has no price value (${cap.value})`
@@ -154,7 +172,7 @@ class TariffApp extends Homey.App {
         this.state.note = `meter: ${err.message}`;
       }
     }
-    return this.scheduleNow(c);
+    return sched;
   }
 
   async check() {

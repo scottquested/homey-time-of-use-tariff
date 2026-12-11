@@ -7,7 +7,7 @@ This app keeps Homey Energy's fixed price at the rate that applies **right now**
 - **a meter device** that reports your current tariff, such as the smart meter device of the Glowmarkt (Bright / Hildebrand Glow) app, whose `tariff` value follows the day and night rates the meter knows about; or
 - **a daily schedule** you enter yourself (e.g. 05:30 → 34.54p, 23:30 → 8p), optionally in GMT all year for Economy 7 meters that don't change with the clocks.
 
-If both are set up, the schedule is used whenever the meter's value hasn't been updated for a while (90 minutes by default).
+If both are set up, the schedule is used when the meter device hasn't updated for a while (90 minutes by default), and when the meter is late switching rate: if it still shows its old price 5 minutes (adjustable) after one of the schedule's times, the schedule's price is used until the meter changes. Once it does, the meter's price wins again, so a meter that knows about a price change you haven't entered still has the final say.
 
 ## Why it needs an API key
 
