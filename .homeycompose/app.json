@@ -1,0 +1,56 @@
+{
+  "id": "com.scottquested.uktariff",
+  "version": "0.1.2",
+  "compatibility": ">=12.6.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "Time-of-Use Tariff"
+  },
+  "description": {
+    "en": "Day/night and other time-of-use electricity prices for Homey Energy"
+  },
+  "category": [
+    "energy"
+  ],
+  "permissions": [],
+  "brandColor": "#1E6FD9",
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png",
+    "xlarge": "/assets/images/xlarge.png"
+  },
+  "author": {
+    "name": "Scott Quested"
+  },
+  "api": {
+    "getStatus": {
+      "method": "GET",
+      "path": "/status"
+    },
+    "getDevices": {
+      "method": "GET",
+      "path": "/devices"
+    },
+    "postCheck": {
+      "method": "POST",
+      "path": "/check"
+    }
+  },
+  "tags": {
+    "en": [
+      "economy 7",
+      "time of use",
+      "tariff",
+      "electricity price",
+      "off-peak",
+      "energy"
+    ]
+  },
+  "source": "https://github.com/scottquested/homey-time-of-use-tariff",
+  "bugs": {
+    "url": "https://github.com/scottquested/homey-time-of-use-tariff/issues"
+  }
+}

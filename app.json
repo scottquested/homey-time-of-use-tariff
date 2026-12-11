@@ -1,0 +1,157 @@
+{
+  "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
+  "id": "com.scottquested.uktariff",
+  "version": "0.1.2",
+  "compatibility": ">=12.6.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "Time-of-Use Tariff"
+  },
+  "description": {
+    "en": "Day/night and other time-of-use electricity prices for Homey Energy"
+  },
+  "category": [
+    "energy"
+  ],
+  "permissions": [],
+  "brandColor": "#1E6FD9",
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png",
+    "xlarge": "/assets/images/xlarge.png"
+  },
+  "author": {
+    "name": "Scott Quested"
+  },
+  "api": {
+    "getStatus": {
+      "method": "GET",
+      "path": "/status"
+    },
+    "getDevices": {
+      "method": "GET",
+      "path": "/devices"
+    },
+    "postCheck": {
+      "method": "POST",
+      "path": "/check"
+    }
+  },
+  "tags": {
+    "en": [
+      "economy 7",
+      "time of use",
+      "tariff",
+      "electricity price",
+      "off-peak",
+      "energy"
+    ]
+  },
+  "source": "https://github.com/scottquested/homey-time-of-use-tariff",
+  "bugs": {
+    "url": "https://github.com/scottquested/homey-time-of-use-tariff/issues"
+  },
+  "flow": {
+    "triggers": [
+      {
+        "title": {
+          "en": "The electricity price changed"
+        },
+        "hint": {
+          "en": "Fires when this app sets a new electricity price in Homey Energy."
+        },
+        "tokens": [
+          {
+            "name": "price",
+            "type": "number",
+            "title": {
+              "en": "Price, p/kWh"
+            },
+            "example": 8
+          },
+          {
+            "name": "previous",
+            "type": "number",
+            "title": {
+              "en": "Previous price, p/kWh"
+            },
+            "example": 34.54
+          },
+          {
+            "name": "source",
+            "type": "string",
+            "title": {
+              "en": "Source"
+            },
+            "example": {
+              "en": "meter"
+            }
+          }
+        ],
+        "id": "price_changed"
+      }
+    ],
+    "conditions": [
+      {
+        "title": {
+          "en": "The electricity price !{{is|isn't}} below"
+        },
+        "titleFormatted": {
+          "en": "The electricity price !{{is|isn't}} below [[price]] p/kWh"
+        },
+        "args": [
+          {
+            "type": "number",
+            "name": "price",
+            "title": {
+              "en": "Price, p/kWh"
+            },
+            "min": 0,
+            "step": 0.01,
+            "placeholder": {
+              "en": "15"
+            }
+          }
+        ],
+        "id": "price_below"
+      }
+    ],
+    "actions": [
+      {
+        "title": {
+          "en": "Go back to the meter or schedule price"
+        },
+        "id": "resume"
+      },
+      {
+        "title": {
+          "en": "Set the electricity price"
+        },
+        "titleFormatted": {
+          "en": "Set the electricity price to [[price]] p/kWh"
+        },
+        "hint": {
+          "en": "Overrides the meter or schedule until their price next changes."
+        },
+        "args": [
+          {
+            "type": "number",
+            "name": "price",
+            "title": {
+              "en": "Price, p/kWh"
+            },
+            "min": 0,
+            "step": 0.01,
+            "placeholder": {
+              "en": "8"
+            }
+          }
+        ],
+        "id": "set_price"
+      }
+    ]
+  }
+}

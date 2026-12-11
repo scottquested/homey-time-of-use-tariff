@@ -1,0 +1,189 @@
+<!doctype html>
+<html>
+<head>
+  <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
+  <style>
+    .row { display: flex; gap: 8px; align-items: center; margin-block-end: 8px; }
+    .row input { flex: 1; min-width: 0; }
+    #status { white-space: pre-line; }
+    .error { color: var(--homey-color-danger, #c00); }
+  </style>
+</head>
+<body>
+  <header class="homey-header">
+    <h1 class="homey-title" data-i18n="settings.title"></h1>
+    <p class="homey-subtitle" data-i18n="settings.subtitle"></p>
+  </header>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.status"></legend>
+    <p id="status" class="homey-form-hint">…</p>
+    <button id="check" class="homey-button-secondary-shadow homey-button-small" data-i18n="settings.check"></button>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.key_legend"></legend>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="apiKey" data-i18n="settings.key_label"></label>
+      <input class="homey-form-input" id="apiKey" type="password" autocomplete="off" />
+      <p class="homey-form-hint" data-i18n="settings.key_hint"></p>
+    </div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.meter_legend"></legend>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="deviceId" data-i18n="settings.meter_device"></label>
+      <select class="homey-form-select" id="deviceId"></select>
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="capabilityId" data-i18n="settings.meter_value"></label>
+      <select class="homey-form-select" id="capabilityId"></select>
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="unit" data-i18n="settings.meter_unit"></label>
+      <select class="homey-form-select" id="unit">
+        <option value="auto" data-i18n="settings.unit_auto"></option>
+        <option value="pence" data-i18n="settings.unit_pence"></option>
+        <option value="pounds" data-i18n="settings.unit_pounds"></option>
+      </select>
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="staleMinutes" data-i18n="settings.meter_stale"></label>
+      <input class="homey-form-input" id="staleMinutes" type="number" min="5" step="5" />
+      <p class="homey-form-hint" data-i18n="settings.meter_hint"></p>
+    </div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.schedule_legend"></legend>
+    <p class="homey-form-hint" data-i18n="settings.schedule_hint"></p>
+    <div id="schedule"></div>
+    <button id="add" class="homey-button-transparent homey-button-small" data-i18n="settings.schedule_add"></button>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="clock" data-i18n="settings.clock_label"></label>
+      <select class="homey-form-select" id="clock">
+        <option value="local" data-i18n="settings.clock_local"></option>
+        <option value="gmt" data-i18n="settings.clock_gmt"></option>
+      </select>
+    </div>
+  </fieldset>
+
+  <button id="save" class="homey-button-primary-full" data-i18n="settings.save"></button>
+
+  <script type="text/javascript">
+    function onHomeyReady(Homey) {
+      const $ = (id) => document.getElementById(id);
+      const call = (method, path, body) => new Promise((resolve, reject) => {
+        Homey.api(method, path, body, (err, res) => (err ? reject(err) : resolve(res)));
+      });
+      const get = (key) => new Promise((resolve) => Homey.get(key, (err, v) => resolve(err ? null : v)));
+      const set = (key, value) => new Promise((resolve, reject) => {
+        Homey.set(key, value, (err) => (err ? reject(err) : resolve()));
+      });
+      let devices = [];
+      let savedCap = 'tariff';
+
+      function scheduleRow(r = { from: '', price: '' }) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = '<input class="homey-form-input" type="time" />'
+          + '<input class="homey-form-input" type="number" min="0" step="0.01" />'
+          + '<button class="homey-button-transparent homey-button-small"></button>';
+        const [from, price, remove] = row.children;
+        from.value = r.from;
+        from.title = Homey.__('settings.schedule_from');
+        price.value = r.price;
+        price.placeholder = Homey.__('settings.schedule_price');
+        remove.textContent = Homey.__('settings.schedule_remove');
+        remove.addEventListener('click', () => row.remove());
+        $('schedule').appendChild(row);
+      }
+
+      function fillCaps() {
+        const dev = devices.find((d) => d.id === $('deviceId').value);
+        const sel = $('capabilityId');
+        sel.innerHTML = '';
+        for (const c of (dev ? dev.caps : [])) {
+          const o = new Option(`${c.title}: ${c.value ?? '-'} ${c.units}`.trim(), c.id);
+          sel.appendChild(o);
+        }
+        if (dev && dev.caps.some((c) => c.id === savedCap)) sel.value = savedCap;
+        sel.disabled = !dev;
+      }
+
+      async function loadDevices(selected) {
+        const sel = $('deviceId');
+        sel.innerHTML = '';
+        sel.appendChild(new Option(Homey.__('settings.meter_none'), ''));
+        try {
+          devices = await call('GET', '/devices', null);
+        } catch (err) {
+          devices = [];
+          if (selected) sel.appendChild(new Option(selected, selected));
+          $('status').textContent = Homey.__('settings.devices_failed', { error: err.message || err });
+        }
+        for (const d of devices) sel.appendChild(new Option(d.name, d.id));
+        sel.value = selected || '';
+        fillCaps();
+      }
+
+      async function showStatus() {
+        try {
+          const s = await call('GET', '/status', null);
+          const lines = [];
+          if (s.price !== null) lines.push(`Homey Energy price: ${s.price}p/kWh (${s.source}${s.detail ? `, ${s.detail}` : ''})`);
+          if (s.meter) lines.push(`Meter ${s.meter.name}: ${s.meter.value} (updated ${s.meter.ageMin} min ago)`);
+          if (s.scheduleNow !== null) lines.push(`Schedule now: ${s.scheduleNow}p/kWh (${s.timeZone})`);
+          if (s.manual !== null) lines.push(`Set by a flow: ${s.manual}p/kWh`);
+          if (s.note) lines.push(s.note);
+          if (s.error) lines.push(`Problem: ${s.error}`);
+          $('status').textContent = lines.join('\n') || '-';
+          $('status').classList.toggle('error', !!s.error);
+        } catch (err) {
+          $('status').textContent = err.message || String(err);
+        }
+      }
+
+      (async () => {
+        $('apiKey').value = (await get('apiKey')) || '';
+        $('unit').value = (await get('unit')) || 'auto';
+        $('staleMinutes').value = (await get('staleMinutes')) || 90;
+        $('clock').value = (await get('clock')) || 'local';
+        savedCap = (await get('capabilityId')) || 'tariff';
+        for (const r of ((await get('schedule')) || [])) scheduleRow(r);
+        if (!$('schedule').children.length) scheduleRow();
+        await loadDevices(await get('deviceId'));
+        await showStatus();
+        Homey.ready();
+      })();
+
+      $('deviceId').addEventListener('change', fillCaps);
+      $('add').addEventListener('click', () => scheduleRow());
+      $('check').addEventListener('click', async () => { await call('POST', '/check', null).catch(() => {}); showStatus(); });
+
+      $('save').addEventListener('click', async () => {
+        const schedule = [...$('schedule').children]
+          .map((row) => ({ from: row.children[0].value, price: parseFloat(row.children[1].value) }))
+          .filter((r) => r.from && Number.isFinite(r.price));
+        const keyChanged = $('apiKey').value.trim() !== ((await get('apiKey')) || '');
+        try {
+          await set('apiKey', $('apiKey').value.trim());
+          await set('deviceId', $('deviceId').value);
+          await set('capabilityId', $('capabilityId').value || 'tariff');
+          await set('unit', $('unit').value);
+          await set('staleMinutes', Number($('staleMinutes').value) || 90);
+          await set('schedule', schedule);
+          await set('clock', $('clock').value);
+        } catch (err) {
+          return Homey.alert(err.message || String(err));
+        }
+        savedCap = $('capabilityId').value;
+        if (keyChanged) await loadDevices($('deviceId').value); // the list needs the key
+        await call('POST', '/check', null).catch(() => {});
+        await showStatus();
+      });
+    }
+  </script>
+</body>
+</html>

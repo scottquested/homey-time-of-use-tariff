@@ -1,0 +1,3 @@
+Homey Energy takes a single fixed electricity price, so on a tariff with a cheaper night or off-peak rate, such as Economy 7 or an electric vehicle tariff, its costs are wrong for much of the day. This app keeps that one price at the rate that applies right now, so Homey Energy's costs follow your real tariff.
+
+It can follow a meter device that reports your current tariff, such as the smart meter device of an energy app, or a daily schedule of rates you enter yourself, with the schedule standing in whenever the meter's value is out of date. Homey doesn't let apps change the energy price on their own, so the app asks for a Homey API key with full access, which stays on your Homey.

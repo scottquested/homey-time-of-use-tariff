@@ -1,0 +1,44 @@
+# Time-of-Use Tariff for Homey Pro
+
+Homey Energy only takes one fixed electricity price, and its dynamic prices don't cover the UK. On Economy 7, an EV tariff or any other tariff with a cheaper night or off-peak rate, Homey's energy costs are wrong for much of the day.
+
+This app keeps Homey Energy's fixed price at the rate that applies **right now**, from:
+
+- **a meter device** that reports your current tariff, such as the smart meter device of the Glowmarkt (Bright / Hildebrand Glow) app, whose `tariff` value follows the day and night rates the meter knows about; or
+- **a daily schedule** you enter yourself (e.g. 05:30 → 34.54p, 23:30 → 8p), optionally in GMT all year for Economy 7 meters that don't change with the clocks.
+
+If both are set up, the schedule is used whenever the meter's value hasn't been updated for a while (90 minutes by default).
+
+## Why it needs an API key
+
+Homey doesn't let apps change energy settings: apps, even with full API access, and HomeyScript both get "Missing Scopes". The API key form in the Homey web app has no separate energy permission, so the app needs a key with the full **Homey** permission. The key is stored in the app's settings on your Homey and only used to read the meter device, read the current price and set the new one, through the Homey's own local API. The app itself requests no permissions.
+
+## Setup
+
+1. Install the app on your Homey Pro.
+2. In the Homey web app go to **Settings → API Keys → New API Key**, name it (e.g. "Time-of-Use Tariff"), tick **Homey** and copy the key.
+3. Open the app's settings, paste the key and press **Save**.
+4. Pick your meter device and its tariff value, and/or enter your schedule. Save.
+
+The status at the top shows the price in use and where it came from. The app checks every minute and only writes when the price should change.
+
+## Flow cards
+
+- **When** the electricity price changed (tokens: price, previous price, source)
+- **And** the electricity price is / isn't below *x* p/kWh
+- **Then** set the electricity price to *x* p/kWh (until the meter or schedule next changes)
+- **Then** go back to the meter or schedule price
+
+## Development
+
+```sh
+npm install -g homey
+homey app validate --level publish
+homey app run        # or: homey app install
+```
+
+The manifest is built with Homey Compose: edit `.homeycompose/`, not `app.json`.
+
+## Licence
+
+MIT

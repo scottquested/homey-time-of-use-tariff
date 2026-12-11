@@ -1,0 +1,6 @@
+{
+  "name": "com.scottquested.uktariff",
+  "version": "0.1.0",
+  "private": true,
+  "main": "app.js"
+}

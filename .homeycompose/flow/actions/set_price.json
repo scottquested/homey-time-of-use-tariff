@@ -1,0 +1,25 @@
+{
+  "title": {
+    "en": "Set the electricity price"
+  },
+  "titleFormatted": {
+    "en": "Set the electricity price to [[price]] p/kWh"
+  },
+  "hint": {
+    "en": "Overrides the meter or schedule until their price next changes."
+  },
+  "args": [
+    {
+      "type": "number",
+      "name": "price",
+      "title": {
+        "en": "Price, p/kWh"
+      },
+      "min": 0,
+      "step": 0.01,
+      "placeholder": {
+        "en": "8"
+      }
+    }
+  ]
+}

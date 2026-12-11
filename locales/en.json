@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "title": "Time-of-Use Tariff",
+    "subtitle": "Keeps Homey Energy's electricity price at the rate that applies now.",
+    "status": "Status",
+    "check": "Check now",
+    "key_legend": "Homey API key",
+    "key_label": "API key",
+    "key_hint": "Homey doesn't let apps change the energy price themselves, so this app needs an API key. Create one in the Homey web app under Settings, API Keys, with the Homey permission ticked (the form has no separate energy permission). The key stays on your Homey and is only used to read the meter device and set the price.",
+    "meter_legend": "Price from a meter",
+    "meter_device": "Device",
+    "meter_none": "None, use the schedule only",
+    "meter_value": "Value",
+    "meter_unit": "The device reports",
+    "unit_auto": "Work it out",
+    "unit_pence": "Pence per kWh",
+    "unit_pounds": "Pounds per kWh",
+    "meter_stale": "Use the schedule when the meter's value is older than (minutes)",
+    "meter_hint": "Pick a device that shows your current tariff, for example the smart meter device of an energy app. Only devices with a value that looks like a price are listed.",
+    "schedule_legend": "Schedule",
+    "schedule_hint": "Each rate applies from its start time until the next one, every day. Used when no meter is picked, or when the meter's value is out of date. Prices in pence per kWh.",
+    "schedule_from": "From",
+    "schedule_price": "p/kWh",
+    "schedule_add": "Add a rate",
+    "schedule_remove": "Remove",
+    "clock_label": "Schedule times are in",
+    "clock_local": "Local time, changing with the clocks",
+    "clock_gmt": "GMT all year, as some Economy 7 meters switch",
+    "save": "Save",
+    "saved": "Saved",
+    "devices_failed": "Could not list devices: __error__"
+  }
+}

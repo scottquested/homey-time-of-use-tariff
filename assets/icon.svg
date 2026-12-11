@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960" viewBox="0 0 960 960">
+  <!-- Clock face split day/night with a lightning bolt: time-of-use electricity -->
+  <circle cx="480" cy="480" r="440" fill="none" stroke="#fff" stroke-width="56"/>
+  <path d="M480 40 A440 440 0 0 1 480 920 Z" fill="#fff" fill-opacity="0.25"/>
+  <g stroke="#fff" stroke-width="40" stroke-linecap="round">
+    <line x1="480" y1="110" x2="480" y2="170"/>
+    <line x1="850" y1="480" x2="790" y2="480"/>
+    <line x1="480" y1="850" x2="480" y2="790"/>
+    <line x1="110" y1="480" x2="170" y2="480"/>
+  </g>
+  <path d="M530 200 L330 520 H470 L420 760 L640 420 H500 Z" fill="#fff"/>
+</svg>

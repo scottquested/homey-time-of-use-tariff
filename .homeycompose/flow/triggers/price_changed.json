@@ -1,0 +1,36 @@
+{
+  "title": {
+    "en": "The electricity price changed"
+  },
+  "hint": {
+    "en": "Fires when this app sets a new electricity price in Homey Energy."
+  },
+  "tokens": [
+    {
+      "name": "price",
+      "type": "number",
+      "title": {
+        "en": "Price, p/kWh"
+      },
+      "example": 8
+    },
+    {
+      "name": "previous",
+      "type": "number",
+      "title": {
+        "en": "Previous price, p/kWh"
+      },
+      "example": 34.54
+    },
+    {
+      "name": "source",
+      "type": "string",
+      "title": {
+        "en": "Source"
+      },
+      "example": {
+        "en": "meter"
+      }
+    }
+  ]
+}

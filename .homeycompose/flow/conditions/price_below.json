@@ -1,0 +1,22 @@
+{
+  "title": {
+    "en": "The electricity price !{{is|isn't}} below"
+  },
+  "titleFormatted": {
+    "en": "The electricity price !{{is|isn't}} below [[price]] p/kWh"
+  },
+  "args": [
+    {
+      "type": "number",
+      "name": "price",
+      "title": {
+        "en": "Price, p/kWh"
+      },
+      "min": 0,
+      "step": 0.01,
+      "placeholder": {
+        "en": "15"
+      }
+    }
+  ]
+}
