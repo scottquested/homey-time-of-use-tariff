@@ -30,6 +30,9 @@
     "saved": "Saved",
     "devices_failed": "Could not list devices: __error__",
     "meter_late": "Use the schedule when the meter hasn't switched this long after a schedule time (minutes)",
-    "meter_late_hint": "Some meters report the new rate late. If the meter still shows its old price this many minutes after one of your schedule's times, the schedule's price is used until the meter catches up. Once the meter changes, its price is used again."
+    "meter_late_hint": "Some meters report the new rate late. If the meter still shows its old price this many minutes after one of your schedule's times, the schedule's price is used until the meter catches up. Once the meter changes, its price is used again.",
+    "dayend_legend": "Daily cost totals",
+    "dayend_label": "Correct Homey Energy's daily cost total",
+    "dayend_hint": "Homey costs the whole day at the price that is set when the day ends, which on a night rate makes every day look cheap. With this on, the app sets the day's real average price (each hour's use at the rate for that hour) from 3 minutes before midnight until 5 minutes after, so the day is saved with the right total. The live price shows that average during those minutes; flow cards keep using your real rate."
   }
 }

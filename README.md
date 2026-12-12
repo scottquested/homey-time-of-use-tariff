@@ -9,6 +9,10 @@ This app keeps Homey Energy's fixed price at the rate that applies **right now**
 
 If both are set up, the schedule is used when the meter device hasn't updated for a while (90 minutes by default), and when the meter is late switching rate: if it still shows its old price 5 minutes (adjustable) after one of the schedule's times, the schedule's price is used until the meter changes. Once it does, the meter's price wins again, so a meter that knows about a price change you haven't entered still has the final say.
 
+## Daily cost totals
+
+Homey Energy costs the whole current day at whatever price is set at the moment, and keeps each finished day at the price in force when it ended ([athombv/homey-web-api-issues#76](https://github.com/athombv/homey-web-api-issues/issues/76)). On a tariff with a night rate at midnight, that would cost every day entirely at the night rate. So from 3 minutes before midnight to 5 minutes after, the app sets the day's **real average price**: each hour's kWh from Homey's own report, at the rate that applied during that hour. Homey then saves the day with the right total. Daily, monthly and yearly totals come out right; the split between hours within a day doesn't. You can turn this off in the settings.
+
 ## Why it needs an API key
 
 Homey doesn't let apps change energy settings: apps, even with full API access, and HomeyScript both get "Missing Scopes". The API key form in the Homey web app has no separate energy permission, so the app needs a key with the full **Homey** permission. The key is stored in the app's settings on your Homey and only used to read the meter device, read the current price and set the new one, through the Homey's own local API. The app itself requests no permissions.

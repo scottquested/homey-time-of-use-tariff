@@ -1,5 +1,8 @@
 {
   "0.2.0": {
     "en": "First test version: keeps Homey Energy's electricity price at the rate that applies now, from a meter device's tariff or a daily schedule."
+  },
+  "0.3.0": {
+    "en": "Daily cost totals in Homey Energy now come out right: around midnight the app sets the day's real average price, so Homey saves the day with the correct total."
   }
 }

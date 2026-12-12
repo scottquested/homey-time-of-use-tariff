@@ -1,6 +1,6 @@
 {
   "id": "com.scottquested.uktariff",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "compatibility": ">=12.6.0",
   "sdk": 3,
   "platforms": [

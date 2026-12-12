@@ -8,6 +8,12 @@
 //   - a daily schedule of rates entered in the settings,
 // with the schedule as the fallback when the meter's value hasn't been updated for a while.
 //
+// Homey Energy costs the whole current day at whatever price is set now and locks each day at the price in force
+// when it ends (checked 11-12 Dec 2026), so with a night rate at midnight every day would be costed at the night
+// rate. To get the day's total right, the app sets the day's real average price (each hour's kWh from Homey's own
+// day report, at the rate that applied in that hour) from a few minutes before midnight to a few minutes after.
+// The split between hours within a day stays wrong; daily, monthly and yearly totals come out right.
+//
 // Homey doesn't let apps (nor HomeyScript) change energy settings ("Missing Scopes"), and its API key form has no
 // energy permission, so the user gives the app a full-access Homey API key. Every Homey call goes through that key
 // to the Homey's own local address; the app itself needs no permissions.
@@ -18,6 +24,10 @@ const CHECK_MS = 60 * 1000;
 const PRICE_PATH = '/api/manager/energy/option/electricityPriceFixed';
 const TYPE_PATH = '/api/manager/energy/price/electricity/type';
 const LOG_LINES = 50;
+const DAY_END_LEAD_MIN = 3; // set the day's average this long before midnight...
+const DAY_END_HOLD_MIN = 5; // ...and keep it this long after
+const TIMELINE_KEY = 'rateTimeline';
+const TIMELINE_KEEP_MS = 50 * 3600 * 1000;
 
 const DEFAULTS = {
   apiKey: '',
@@ -28,6 +38,7 @@ const DEFAULTS = {
   lateMinutes: 5, // meter still on its old price this long after a schedule switch -> schedule
   schedule: [], // [{ from: 'HH:MM', price: pence }]
   clock: 'local', // 'local' (Homey's time zone) | 'gmt' (GMT all year, as some Economy 7 meters switch)
+  dayEnd: true, // correct Homey's daily cost total with the day's average price around midnight
 };
 
 function minutes(hhmm) {
@@ -44,6 +55,9 @@ class TariffApp extends Homey.App {
     this.lines = [];
     this.state = { price: null, source: null, lastCheck: null, lastChange: null, error: null, meter: null, note: null };
     this.override = null; // { price (pounds), baseline: the price the source wanted when it was set }
+    this.dayEnd = null; // { date, price, kwh, cost }: the last day-end average
+    // [{ t: ms, price: pounds }]: the tariff rate from each time on, for costing each hour at its own rate
+    this.timeline = (this.homey.settings.get(TIMELINE_KEY) || []).filter((x) => x && Number.isFinite(x.t));
 
     this.priceChanged = this.homey.flow.getTriggerCard('price_changed');
     this.homey.flow.getConditionCard('price_below')
@@ -59,7 +73,8 @@ class TariffApp extends Homey.App {
       await this.check();
     });
 
-    this.homey.settings.on('set', () => {
+    this.homey.settings.on('set', (key) => {
+      if (key === TIMELINE_KEY) return;
       clearTimeout(this.settleTimer); // the settings page saves several keys in a row
       this.settleTimer = this.homey.setTimeout(() => this.check(), 1000);
     });
@@ -75,6 +90,7 @@ class TariffApp extends Homey.App {
     }
     c.apiKey = String(c.apiKey).trim();
     c.staleMinutes = Number(c.staleMinutes) || DEFAULTS.staleMinutes;
+    c.dayEnd = c.dayEnd !== false;
     c.lateMinutes = Number.isFinite(Number(c.lateMinutes)) ? Number(c.lateMinutes) : DEFAULTS.lateMinutes;
     c.schedule = (Array.isArray(c.schedule) ? c.schedule : [])
       .map((r) => ({ from: r.from, at: minutes(r.from), price: Number(r.price) }))
@@ -109,19 +125,24 @@ class TariffApp extends Homey.App {
     return c.clock === 'gmt' ? 'UTC' : this.homey.clock.getTimezone();
   }
 
-  // Seconds since midnight in the schedule's time zone.
-  nowSeconds(c) {
+  // Seconds since midnight in a time zone (default: the schedule's).
+  nowSeconds(c, date = new Date(), timeZone = this.timeZone(c)) {
     const [h, m, s] = new Intl.DateTimeFormat('en-GB', {
-      timeZone: this.timeZone(c), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-    }).format(new Date()).split(':').map(Number);
+      timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).format(date).split(':').map(Number);
     return h * 3600 + m * 60 + s;
+  }
+
+  // Homey's local date (YYYY-MM-DD), as its energy reports use.
+  homeyDate(date = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: this.homey.clock.getTimezone() }).format(date);
   }
 
   // The schedule's rate now: the last one that started at or before now, else the day's last (it runs past midnight).
   // `since` = seconds since that rate started.
-  scheduleNow(c) {
+  scheduleNow(c, date = new Date()) {
     if (!c.schedule.length) return null;
-    const now = this.nowSeconds(c);
+    const now = this.nowSeconds(c, date);
     let r = c.schedule[c.schedule.length - 1];
     for (const x of c.schedule) if (x.at * 60 <= now) r = x;
     const since = (now - r.at * 60 + 86400) % 86400;
@@ -193,7 +214,17 @@ class TariffApp extends Homey.App {
         throw new Error(this.state.note || (c.apiKey ? 'pick a meter device or add a schedule in the app settings'
           : 'No Homey API key yet: add one in the app settings'));
       }
-      const price = round4(want.price);
+      const price = round4(want.price); // the tariff rate now
+      this.recordRate(price);
+
+      // Around midnight, write the day's average instead, so Homey locks the day with the right total.
+      let write = price;
+      let why = `${want.source}: ${want.detail}`;
+      const avg = c.dayEnd ? await this.dayEndPrice(c) : null;
+      if (avg) {
+        write = round4(avg.price);
+        why = `day average for ${avg.date}: ${avg.kwh.toFixed(2)} kWh, £${avg.cost.toFixed(2)}`;
+      }
 
       if ((await this.api('GET', TYPE_PATH)) !== 'fixed') {
         await this.api('PUT', '/api/manager/energy/price/electricity/fixed', {});
@@ -202,9 +233,9 @@ class TariffApp extends Homey.App {
       const cur = await this.api('GET', PRICE_PATH);
       const set = cur && cur.value && cur.value.costs && cur.value.costs.user_fixed_base
         ? cur.value.costs.user_fixed_base.value : null;
-      if (set !== price) {
-        await this.api('PUT', PRICE_PATH, { value: { costs: { user_fixed_base: { value: price } } } });
-        this.note(`price ${pence(price)}p (${want.source}: ${want.detail}; was ${set === null ? 'unset' : `${pence(set)}p`})`);
+      if (set !== write) {
+        await this.api('PUT', PRICE_PATH, { value: { costs: { user_fixed_base: { value: write } } } });
+        this.note(`price ${pence(write)}p (${why}; was ${set === null ? 'unset' : `${pence(set)}p`})`);
       }
       if (this.state.price !== price) {
         const previous = this.state.price;
@@ -222,6 +253,80 @@ class TariffApp extends Homey.App {
       this.state.lastCheck = new Date().toISOString();
       this.checking = false;
     }
+  }
+
+  // Remember the tariff rate from now on (kept ~2 days, saved so a restart keeps the day's history).
+  recordRate(price) {
+    const last = this.timeline[this.timeline.length - 1];
+    if (last && last.price === price) return;
+    const now = Date.now();
+    this.timeline.push({ t: now, price });
+    // keep the last entry before the cut-off too: it covers the start of the kept period
+    while (this.timeline.length > 1 && this.timeline[1].t < now - TIMELINE_KEEP_MS) this.timeline.shift();
+    this.homey.settings.set(TIMELINE_KEY, this.timeline);
+  }
+
+  // The time-weighted tariff rate between two times (ms). Before the first recorded rate (e.g. just after
+  // installing), the schedule's rate for that time is used, else the first recorded rate.
+  rateOver(c, start, end) {
+    const tl = this.timeline;
+    if (!tl.length) return null;
+    let sum = 0;
+    const STEP = 60 * 1000;
+    if (start < tl[0].t) { // unknown period: sample the schedule minute by minute
+      const until = Math.min(end, tl[0].t);
+      for (let t = start; t < until; t += STEP) {
+        const s = this.scheduleNow(c, new Date(t));
+        sum += (s ? s.price : tl[0].price) * (Math.min(t + STEP, until) - t);
+      }
+    }
+    for (let i = 0; i < tl.length; i++) {
+      const a = Math.max(start, tl[i].t);
+      const b = Math.min(end, i + 1 < tl.length ? tl[i + 1].t : end);
+      if (b > a) sum += tl[i].price * (b - a);
+    }
+    return sum / (end - start);
+  }
+
+  // A day's real cost so far: each hour's kWh from Homey's day report at the rate that applied in that hour.
+  async dayCost(c, date) {
+    const rep = await this.api('GET', `/api/manager/energy/report/day?date=${date}`);
+    let kwh = 0;
+    let cost = 0;
+    for (const [t, sub] of Object.entries((rep && rep.subReports) || {})) {
+      const e = (sub && sub.electricity) || {};
+      const k = e.importedPeriod != null ? e.importedPeriod : e.consumedPeriod;
+      if (!k) continue;
+      const start = Date.parse(t);
+      const end = Math.min(start + 3600 * 1000, Date.now());
+      if (!(end > start)) continue;
+      const rate = this.rateOver(c, start, end);
+      if (rate === null) continue;
+      kwh += k;
+      cost += k * rate;
+    }
+    return kwh > 0 ? { date, kwh, cost, price: cost / kwh } : null;
+  }
+
+  // The price to write around midnight, or null outside that window (Homey's time zone, as its reports use).
+  // Before midnight: today's average, recomputed every minute. Just after: the average that ended yesterday.
+  async dayEndPrice(c) {
+    const now = new Date();
+    const sec = this.nowSeconds(c, now, this.homey.clock.getTimezone());
+    if (sec >= 86400 - DAY_END_LEAD_MIN * 60) {
+      try {
+        const d = await this.dayCost(c, this.homeyDate(now));
+        if (d) this.dayEnd = d;
+      } catch (err) {
+        this.note(`day average failed: ${err.message}`);
+      }
+      return this.dayEnd && this.dayEnd.date === this.homeyDate(now) ? this.dayEnd : null;
+    }
+    if (sec < DAY_END_HOLD_MIN * 60) {
+      const yesterday = this.homeyDate(new Date(now.getTime() - 12 * 3600 * 1000));
+      return this.dayEnd && this.dayEnd.date === yesterday ? this.dayEnd : null;
+    }
+    return null;
   }
 
   // Devices with a numeric value that looks like a price, for the settings page.
@@ -244,8 +349,13 @@ class TariffApp extends Homey.App {
     if (this.lines.length > LOG_LINES) this.lines.shift();
   }
 
-  status() {
+  async status() {
     const c = this.config();
+    let today = null;
+    try {
+      const d = await this.dayCost(c, this.homeyDate());
+      if (d) today = { kwh: Math.round(d.kwh * 1000) / 1000, cost: Math.round(d.cost * 100) / 100, average: pence(d.price) };
+    } catch (err) { /* no key yet, or no report */ }
     return {
       price: pence(this.state.price),
       source: this.state.source,
@@ -254,6 +364,9 @@ class TariffApp extends Homey.App {
       note: this.state.note,
       meter: this.state.meter,
       manual: this.override ? pence(this.override.price) : null,
+      today, // real cost so far, at each hour's own rate
+      dayEnd: this.dayEnd ? { date: this.dayEnd.date, average: pence(this.dayEnd.price), kwh: Math.round(this.dayEnd.kwh * 1000) / 1000, cost: Math.round(this.dayEnd.cost * 100) / 100 } : null,
+      dayEndEnabled: c.dayEnd,
       schedule: c.schedule.map(({ from, price }) => ({ from, price })),
       scheduleNow: (() => { const s = this.scheduleNow(c); return s ? pence(s.price) : null; })(),
       timeZone: this.timeZone(c),

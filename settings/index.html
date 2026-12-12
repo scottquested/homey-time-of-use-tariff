@@ -74,6 +74,16 @@
     </div>
   </fieldset>
 
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.dayend_legend"></legend>
+    <label class="homey-form-checkbox">
+      <input class="homey-form-checkbox-input" id="dayEnd" type="checkbox" />
+      <span class="homey-form-checkbox-checkmark"></span>
+      <span class="homey-form-checkbox-text" data-i18n="settings.dayend_label"></span>
+    </label>
+    <p class="homey-form-hint" data-i18n="settings.dayend_hint"></p>
+  </fieldset>
+
   <button id="save" class="homey-button-primary-full" data-i18n="settings.save"></button>
 
   <script type="text/javascript">
@@ -141,6 +151,8 @@
           if (s.meter) lines.push(`Meter ${s.meter.name}: ${s.meter.value} (updated ${s.meter.ageMin} min ago)`);
           if (s.scheduleNow !== null) lines.push(`Schedule now: ${s.scheduleNow}p/kWh (${s.timeZone})`);
           if (s.manual !== null) lines.push(`Set by a flow: ${s.manual}p/kWh`);
+          if (s.today) lines.push(`Today so far: ${s.today.kwh} kWh, £${s.today.cost.toFixed(2)} (average ${s.today.average}p/kWh)`);
+          if (s.dayEnd) lines.push(`Last day-end average: ${s.dayEnd.date}, ${s.dayEnd.average}p/kWh (£${s.dayEnd.cost.toFixed(2)})`);
           if (s.note) lines.push(s.note);
           if (s.error) lines.push(`Problem: ${s.error}`);
           $('status').textContent = lines.join('\n') || '-';
@@ -156,6 +168,7 @@
         $('staleMinutes').value = (await get('staleMinutes')) || 90;
         $('lateMinutes').value = (await get('lateMinutes')) ?? 5;
         $('clock').value = (await get('clock')) || 'local';
+        $('dayEnd').checked = (await get('dayEnd')) !== false;
         savedCap = (await get('capabilityId')) || 'tariff';
         for (const r of ((await get('schedule')) || [])) scheduleRow(r);
         if (!$('schedule').children.length) scheduleRow();
@@ -182,6 +195,7 @@
           await set('lateMinutes', $('lateMinutes').value === '' ? 5 : Number($('lateMinutes').value));
           await set('schedule', schedule);
           await set('clock', $('clock').value);
+          await set('dayEnd', $('dayEnd').checked);
         } catch (err) {
           return Homey.alert(err.message || String(err));
         }
