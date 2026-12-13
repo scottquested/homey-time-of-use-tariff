@@ -33,6 +33,13 @@
     "meter_late_hint": "Some meters report the new rate late. If the meter still shows its old price this many minutes after one of your schedule's times, the schedule's price is used until the meter catches up. Once the meter changes, its price is used again.",
     "dayend_legend": "Daily cost totals",
     "dayend_label": "Correct Homey Energy's daily cost total",
-    "dayend_hint": "Homey costs the whole day at the price that is set when the day ends, which on a night rate makes every day look cheap. With this on, the app sets the day's real average price (each hour's use at the rate for that hour) from 3 minutes before midnight until 5 minutes after, so the day is saved with the right total. The live price shows that average during those minutes; flow cards keep using your real rate."
+    "dayend_hint": "Homey costs the whole day at the price that is set when the day ends, which on a night rate makes every day look cheap. With this on, the app sets the day's real average price (each hour's use at the rate for that hour) from 3 minutes before midnight until 5 minutes after, so the day is saved with the right total. The live price shows that average during those minutes; flow cards keep using your real rate.",
+    "ev_legend": "Extra off-peak slots (EV smart charging)",
+    "ev_hint": "On Intelligent Octopus Go and similar tariffs, your whole home gets the off-peak rate while the car smart-charges outside the off-peak hours, in half-hour slots. Your meter doesn't show these, so pick your EV charger: every half-hour in which it charges (except in boost mode) is costed at the off-peak rate.",
+    "ev_charger": "EV charger",
+    "ev_none": "None",
+    "ev_boost": "Charge mode that is a boost (normal rate)",
+    "ev_price": "Off-peak rate for extra slots (p/kWh)",
+    "ev_price_hint": "Leave empty to use the lowest rate in your schedule."
   }
 }

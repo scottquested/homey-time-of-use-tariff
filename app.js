@@ -14,6 +14,11 @@
 // day report, at the rate that applied in that hour) from a few minutes before midnight to a few minutes after.
 // The split between hours within a day stays wrong; daily, monthly and yearly totals come out right.
 //
+// Intelligent Octopus Go and similar EV tariffs also give the off-peak rate for the whole home during the car's
+// smart-charging slots outside the off-peak window. The meter's tariff doesn't show those (the supplier re-rates the
+// half-hours afterwards), so the app can watch an EV charger: a half-hour in which it charges (other than in boost
+// mode) counts as an extra off-peak slot, for the live price and the day's average.
+//
 // Homey doesn't let apps (nor HomeyScript) change energy settings ("Missing Scopes"), and its API key form has no
 // energy permission, so the user gives the app a full-access Homey API key. Every Homey call goes through that key
 // to the Homey's own local address; the app itself needs no permissions.
@@ -27,6 +32,10 @@ const LOG_LINES = 50;
 const DAY_END_LEAD_MIN = 3; // set the day's average this long before midnight...
 const DAY_END_HOLD_MIN = 5; // ...and keep it this long after
 const TIMELINE_KEY = 'rateTimeline';
+const SLOTS_KEY = 'extraSlots'; // [half-hour start ms] marked off-peak because the charger charged in them
+const CHARGER_LOG_KEY = 'chargerLog'; // [{ t, charging, mode, power }] state changes, for checking against the bill
+const SLOT_MS = 30 * 60 * 1000;
+const SLOT_GRACE_MS = 2 * 60 * 1000; // charging must be seen this far into a half-hour (not just a late 'stopped')
 const DAY_END_KEY = 'dayEndLast'; // saved so a restart around midnight keeps the average for the hold
 const TIMELINE_KEEP_MS = 50 * 3600 * 1000;
 
@@ -40,6 +49,10 @@ const DEFAULTS = {
   schedule: [], // [{ from: 'HH:MM', price: pence }]
   clock: 'local', // 'local' (Homey's time zone) | 'gmt' (GMT all year, as some Economy 7 meters switch)
   dayEnd: true, // correct Homey's daily cost total with the day's average price around midnight
+  chargerId: '', // EV charger whose smart charging makes a half-hour off-peak; empty = off
+  chargerModeCap: 'charge_mode', // its charge mode capability, if any
+  boostMode: 'max_charge', // the mode that is a boost (charged at the normal rate)
+  slotPrice: '', // p/kWh for extra slots; empty = the schedule's lowest rate
 };
 
 function minutes(hhmm) {
@@ -56,6 +69,8 @@ class TariffApp extends Homey.App {
     this.lines = [];
     this.state = { price: null, source: null, lastCheck: null, lastChange: null, error: null, meter: null, note: null };
     this.override = null; // { price (pounds), baseline: the price the source wanted when it was set }
+    this.slots = (this.homey.settings.get(SLOTS_KEY) || []).filter(Number.isFinite);
+    this.chargerLog = this.homey.settings.get(CHARGER_LOG_KEY) || [];
     this.dayEnd = this.homey.settings.get(DAY_END_KEY) || null; // { date, price, kwh, cost }: the last day-end average
     // [{ t: ms, price: pounds }]: the tariff rate from each time on, for costing each hour at its own rate
     this.timeline = (this.homey.settings.get(TIMELINE_KEY) || []).filter((x) => x && Number.isFinite(x.t));
@@ -75,7 +90,7 @@ class TariffApp extends Homey.App {
     });
 
     this.homey.settings.on('set', (key) => {
-      if (key === TIMELINE_KEY || key === DAY_END_KEY) return;
+      if ([TIMELINE_KEY, DAY_END_KEY, SLOTS_KEY, CHARGER_LOG_KEY].includes(key)) return;
       clearTimeout(this.settleTimer); // the settings page saves several keys in a row
       this.settleTimer = this.homey.setTimeout(() => this.check(), 1000);
     });
@@ -92,6 +107,8 @@ class TariffApp extends Homey.App {
     c.apiKey = String(c.apiKey).trim();
     c.staleMinutes = Number(c.staleMinutes) || DEFAULTS.staleMinutes;
     c.dayEnd = c.dayEnd !== false;
+    c.slotPrice = c.slotPrice === '' || c.slotPrice === null ? null : Number(c.slotPrice);
+    if (!Number.isFinite(c.slotPrice)) c.slotPrice = null;
     c.lateMinutes = Number.isFinite(Number(c.lateMinutes)) ? Number(c.lateMinutes) : DEFAULTS.lateMinutes;
     c.schedule = (Array.isArray(c.schedule) ? c.schedule : [])
       .map((r) => ({ from: r.from, at: minutes(r.from), price: Number(r.price) }))
@@ -215,8 +232,17 @@ class TariffApp extends Homey.App {
         throw new Error(this.state.note || (c.apiKey ? 'pick a meter device or add a schedule in the app settings'
           : 'No Homey API key yet: add one in the app settings'));
       }
-      const price = round4(want.price); // the tariff rate now
-      this.recordRate(price);
+      this.recordRate(round4(want.price)); // the tariff without extra slots, for costing past hours
+
+      // An extra off-peak slot (the EV charger charging) lowers the rate for this half-hour.
+      if (want.source !== 'manual') {
+        await this.watchCharger(c);
+        const sp = this.slotPrice(c);
+        if (sp !== null && this.inSlot(Date.now()) && sp < want.price) {
+          want = { price: sp, source: 'extra slot', detail: this.state.charger ? this.state.charger.name : 'charger' };
+        }
+      }
+      const price = round4(want.price); // the rate now
 
       // Around midnight, write the day's average instead, so Homey locks the day with the right total.
       let write = price;
@@ -270,6 +296,22 @@ class TariffApp extends Homey.App {
   // The time-weighted tariff rate between two times (ms). Before the first recorded rate (e.g. just after
   // installing), the schedule's rate for that time is used, else the first recorded rate.
   rateOver(c, start, end) {
+    const base = this.baseRateOver(c, start, end);
+    const sp = this.slotPrice(c);
+    if (base === null || sp === null) return base;
+    // within extra slots, the slot price if lower (the base rate is near enough constant within a half-hour)
+    let sum = base * (end - start);
+    for (const s of this.slots) {
+      const a = Math.max(start, s);
+      const b = Math.min(end, s + SLOT_MS);
+      if (b <= a) continue;
+      const r = this.baseRateOver(c, a, b);
+      if (sp < r) sum -= (r - sp) * (b - a);
+    }
+    return sum / (end - start);
+  }
+
+  baseRateOver(c, start, end) {
     const tl = this.timeline;
     if (!tl.length) return null;
     let sum = 0;
@@ -287,6 +329,70 @@ class TariffApp extends Homey.App {
       if (b > a) sum += tl[i].price * (b - a);
     }
     return sum / (end - start);
+  }
+
+  // The price for extra slots (pounds): the setting, else the schedule's lowest rate.
+  slotPrice(c) {
+    if (!c.chargerId) return null;
+    if (c.slotPrice !== null) return c.slotPrice / 100;
+    if (!c.schedule.length) return null;
+    return Math.min(...c.schedule.map((r) => r.price)) / 100;
+  }
+
+  inSlot(t) {
+    const s = Math.floor(t / SLOT_MS) * SLOT_MS;
+    return this.slots.includes(s);
+  }
+
+  // Read the charger; if it's charging (not in boost mode), mark this half-hour as an extra slot. Logs changes.
+  async watchCharger(c) {
+    this.state.charger = null;
+    if (!c.chargerId) return;
+    try {
+      const dev = await this.api('GET', `/api/manager/devices/device/${encodeURIComponent(c.chargerId)}`);
+      const caps = dev.capabilitiesObj || {};
+      const charging = !!(caps.evcharger_charging && caps.evcharger_charging.value);
+      const mode = caps[c.chargerModeCap] ? caps[c.chargerModeCap].value : null;
+      const power = caps.measure_power ? caps.measure_power.value : null;
+      const status = caps.charger_status ? caps.charger_status.value : null;
+      this.state.charger = { name: dev.name, charging, mode, status, power };
+
+      const last = this.chargerLog[this.chargerLog.length - 1];
+      if (!last || last.charging !== charging || last.mode !== mode || last.status !== status) {
+        this.chargerLog.push({ t: new Date().toISOString(), charging, mode, status, power });
+        while (this.chargerLog.length > 300) this.chargerLog.shift();
+        this.homey.settings.set(CHARGER_LOG_KEY, this.chargerLog);
+        this.note(`charger: ${charging ? 'charging' : 'not charging'}, mode ${mode}, status ${status}`);
+      }
+
+      const now = Date.now();
+      const s = Math.floor(now / SLOT_MS) * SLOT_MS;
+      if (charging && mode !== c.boostMode && now - s >= SLOT_GRACE_MS) {
+        if (!this.slots.includes(s)) {
+          this.slots.push(s);
+          this.slots = this.slots.filter((x) => x > now - TIMELINE_KEEP_MS);
+          this.homey.settings.set(SLOTS_KEY, this.slots);
+          this.note(`extra off-peak slot ${new Date(s).toISOString().slice(11, 16)} (UTC) marked`);
+        }
+      }
+    } catch (err) {
+      this.state.charger = { error: err.message };
+    }
+  }
+
+  // EV chargers (devices with evcharger_charging), with their enum values, for the settings page.
+  async chargers() {
+    const devices = await this.api('GET', '/api/manager/devices/device');
+    return Object.values(devices)
+      .filter((d) => d.capabilitiesObj && d.capabilitiesObj.evcharger_charging)
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        modes: Object.entries(d.capabilitiesObj)
+          .filter(([, cap]) => cap && cap.type === 'enum')
+          .map(([id, cap]) => ({ id, title: cap.title || id, values: (cap.values || []).map((v) => v.id) })),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // A day's real cost so far: each hour's kWh from Homey's day report at the rate that applied in that hour.
@@ -371,6 +477,11 @@ class TariffApp extends Homey.App {
       today, // real cost so far, at each hour's own rate
       dayEnd: this.dayEnd ? { date: this.dayEnd.date, average: pence(this.dayEnd.price), kwh: Math.round(this.dayEnd.kwh * 1000) / 1000, cost: Math.round(this.dayEnd.cost * 100) / 100 } : null,
       dayEndEnabled: c.dayEnd,
+      charger: this.state.charger || null,
+      slotPrice: pence(this.slotPrice(c)),
+      extraSlotsToday: this.slots.filter((x) => x >= Date.now() - 24 * 3600 * 1000)
+        .map((x) => new Date(x).toISOString().slice(0, 16)),
+      chargerLog: this.chargerLog.slice(-30),
       schedule: c.schedule.map(({ from, price }) => ({ from, price })),
       scheduleNow: (() => { const s = this.scheduleNow(c); return s ? pence(s.price) : null; })(),
       timeZone: this.timeZone(c),

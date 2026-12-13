@@ -75,6 +75,24 @@
   </fieldset>
 
   <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.ev_legend"></legend>
+    <p class="homey-form-hint" data-i18n="settings.ev_hint"></p>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="chargerId" data-i18n="settings.ev_charger"></label>
+      <select class="homey-form-select" id="chargerId"></select>
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="boostMode" data-i18n="settings.ev_boost"></label>
+      <select class="homey-form-select" id="boostMode"></select>
+    </div>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="slotPrice" data-i18n="settings.ev_price"></label>
+      <input class="homey-form-input" id="slotPrice" type="number" min="0" step="0.01" />
+      <p class="homey-form-hint" data-i18n="settings.ev_price_hint"></p>
+    </div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
     <legend class="homey-form-legend" data-i18n="settings.dayend_legend"></legend>
     <label class="homey-form-checkbox">
       <input class="homey-form-checkbox-input" id="dayEnd" type="checkbox" />
@@ -97,6 +115,29 @@
         Homey.set(key, value, (err) => (err ? reject(err) : resolve()));
       });
       let devices = [];
+      let chargers = [];
+      let savedBoost = 'max_charge';
+
+      function fillBoost() {
+        const ch = chargers.find((x) => x.id === $('chargerId').value);
+        const sel = $('boostMode');
+        sel.innerHTML = '';
+        sel.appendChild(new Option('-', ''));
+        const mode = ch && ch.modes.find((m) => m.id === 'charge_mode');
+        for (const v of (mode ? mode.values : [])) sel.appendChild(new Option(v, v));
+        sel.value = [...sel.options].some((o) => o.value === savedBoost) ? savedBoost : '';
+        sel.disabled = !mode;
+      }
+
+      async function loadChargers(selected) {
+        const sel = $('chargerId');
+        sel.innerHTML = '';
+        sel.appendChild(new Option(Homey.__('settings.ev_none'), ''));
+        try { chargers = await call('GET', '/chargers', null); } catch (err) { chargers = []; if (selected) sel.appendChild(new Option(selected, selected)); }
+        for (const ch of chargers) sel.appendChild(new Option(ch.name, ch.id));
+        sel.value = selected || '';
+        fillBoost();
+      }
       let savedCap = 'tariff';
 
       function scheduleRow(r = { from: '', price: '' }) {
@@ -151,6 +192,8 @@
           if (s.meter) lines.push(`Meter ${s.meter.name}: ${s.meter.value} (updated ${s.meter.ageMin} min ago)`);
           if (s.scheduleNow !== null) lines.push(`Schedule now: ${s.scheduleNow}p/kWh (${s.timeZone})`);
           if (s.manual !== null) lines.push(`Set by a flow: ${s.manual}p/kWh`);
+          if (s.charger && s.charger.name) lines.push(`Charger ${s.charger.name}: ${s.charger.charging ? 'charging' : 'not charging'} (${s.charger.mode || '-'})`);
+          if (s.extraSlotsToday && s.extraSlotsToday.length) lines.push(`Extra off-peak slots (last 24 h, UTC): ${s.extraSlotsToday.map((x) => x.slice(11)).join(', ')}`);
           if (s.today) lines.push(`Today so far: ${s.today.kwh} kWh, £${s.today.cost.toFixed(2)} (average ${s.today.average}p/kWh)`);
           if (s.dayEnd) lines.push(`Last day-end average: ${s.dayEnd.date}, ${s.dayEnd.average}p/kWh (£${s.dayEnd.cost.toFixed(2)})`);
           if (s.note) lines.push(s.note);
@@ -169,6 +212,9 @@
         $('lateMinutes').value = (await get('lateMinutes')) ?? 5;
         $('clock').value = (await get('clock')) || 'local';
         $('dayEnd').checked = (await get('dayEnd')) !== false;
+        $('slotPrice').value = (await get('slotPrice')) ?? '';
+        savedBoost = (await get('boostMode')) ?? 'max_charge';
+        await loadChargers(await get('chargerId'));
         savedCap = (await get('capabilityId')) || 'tariff';
         for (const r of ((await get('schedule')) || [])) scheduleRow(r);
         if (!$('schedule').children.length) scheduleRow();
@@ -178,6 +224,7 @@
       })();
 
       $('deviceId').addEventListener('change', fillCaps);
+      $('chargerId').addEventListener('change', fillBoost);
       $('add').addEventListener('click', () => scheduleRow());
       $('check').addEventListener('click', async () => { await call('POST', '/check', null).catch(() => {}); showStatus(); });
 
@@ -196,11 +243,14 @@
           await set('schedule', schedule);
           await set('clock', $('clock').value);
           await set('dayEnd', $('dayEnd').checked);
+          await set('chargerId', $('chargerId').value);
+          await set('boostMode', $('boostMode').value);
+          await set('slotPrice', $('slotPrice').value === '' ? '' : Number($('slotPrice').value));
         } catch (err) {
           return Homey.alert(err.message || String(err));
         }
         savedCap = $('capabilityId').value;
-        if (keyChanged) await loadDevices($('deviceId').value); // the list needs the key
+        if (keyChanged) { await loadDevices($('deviceId').value); await loadChargers($('chargerId').value); } // the lists need the key
         await call('POST', '/check', null).catch(() => {});
         await showStatus();
       });

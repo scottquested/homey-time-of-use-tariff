@@ -9,6 +9,10 @@ This app keeps Homey Energy's fixed price at the rate that applies **right now**
 
 If both are set up, the schedule is used when the meter device hasn't updated for a while (90 minutes by default), and when the meter is late switching rate: if it still shows its old price 5 minutes (adjustable) after one of the schedule's times, the schedule's price is used until the meter changes. Once it does, the meter's price wins again, so a meter that knows about a price change you haven't entered still has the final say.
 
+## Extra off-peak slots (Intelligent Octopus Go and similar)
+
+On tariffs like Intelligent Octopus Go, the whole home also gets the off-peak rate while the car smart-charges outside the off-peak hours, in half-hour slots. The meter (and so apps like Bright) doesn't show these: the supplier re-rates those half-hours on the bill. Pick your EV charger in the settings and every half-hour in which it charges (for at least 2 minutes into the half-hour, and not in boost mode) counts as off-peak, for the live price and the day's total. The app keeps a log of the charger's state changes in its status, so you can compare it with your bill.
+
 ## Daily cost totals
 
 Homey Energy costs the whole current day at whatever price is set at the moment, and keeps each finished day at the price in force when it ended ([athombv/homey-web-api-issues#76](https://github.com/athombv/homey-web-api-issues/issues/76)). On a tariff with a night rate at midnight, that would cost every day entirely at the night rate. So from 3 minutes before midnight to 5 minutes after, the app sets the day's **real average price**: each hour's kWh from Homey's own report, at the rate that applied during that hour. Homey then saves the day with the right total. Daily, monthly and yearly totals come out right; the split between hours within a day doesn't. You can turn this off in the settings.

@@ -7,5 +7,8 @@
   },
   "0.3.1": {
     "en": "The day's average price is kept through an app restart around midnight."
+  },
+  "0.4.0": {
+    "en": "Extra off-peak slots for EV smart-charging tariffs such as Intelligent Octopus Go: pick your EV charger, and every half-hour in which it charges is costed at the off-peak rate."
   }
 }

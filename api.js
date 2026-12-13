@@ -7,6 +7,9 @@ module.exports = {
   async getDevices({ homey }) {
     return homey.app.priceDevices();
   },
+  async getChargers({ homey }) {
+    return homey.app.chargers();
+  },
   async postCheck({ homey }) {
     await homey.app.check();
     return homey.app.status();
