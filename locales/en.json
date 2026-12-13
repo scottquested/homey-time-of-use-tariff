@@ -40,6 +40,9 @@
     "ev_none": "None",
     "ev_boost": "Charge mode that is a boost (normal rate)",
     "ev_price": "Off-peak rate for extra slots (p/kWh)",
-    "ev_price_hint": "Leave empty to use the lowest rate in your schedule."
+    "ev_price_hint": "Leave empty to use the lowest rate in your schedule.",
+    "sc_legend": "Standing charge",
+    "sc_label": "Standing charge (p/day)",
+    "sc_hint": "Not added to Homey Energy (it has no place for it), only reported to other apps and dashboards. Leave empty to use the meter device's standing charge, if it reports one."
   }
 }

@@ -93,6 +93,15 @@
   </fieldset>
 
   <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend" data-i18n="settings.sc_legend"></legend>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="standingCharge" data-i18n="settings.sc_label"></label>
+      <input class="homey-form-input" id="standingCharge" type="number" min="0" step="0.01" />
+      <p class="homey-form-hint" data-i18n="settings.sc_hint"></p>
+    </div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
     <legend class="homey-form-legend" data-i18n="settings.dayend_legend"></legend>
     <label class="homey-form-checkbox">
       <input class="homey-form-checkbox-input" id="dayEnd" type="checkbox" />
@@ -213,6 +222,7 @@
         $('clock').value = (await get('clock')) || 'local';
         $('dayEnd').checked = (await get('dayEnd')) !== false;
         $('slotPrice').value = (await get('slotPrice')) ?? '';
+        $('standingCharge').value = (await get('standingCharge')) ?? '';
         savedBoost = (await get('boostMode')) ?? 'max_charge';
         await loadChargers(await get('chargerId'));
         savedCap = (await get('capabilityId')) || 'tariff';
@@ -245,6 +255,7 @@
           await set('dayEnd', $('dayEnd').checked);
           await set('chargerId', $('chargerId').value);
           await set('boostMode', $('boostMode').value);
+          await set('standingCharge', $('standingCharge').value === '' ? '' : Number($('standingCharge').value));
           await set('slotPrice', $('slotPrice').value === '' ? '' : Number($('slotPrice').value));
         } catch (err) {
           return Homey.alert(err.message || String(err));

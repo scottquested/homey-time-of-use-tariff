@@ -10,5 +10,8 @@
   },
   "0.4.0": {
     "en": "Extra off-peak slots for EV smart-charging tariffs such as Intelligent Octopus Go: pick your EV charger, and every half-hour in which it charges is costed at the off-peak rate."
+  },
+  "0.4.1": {
+    "en": "Reports the standing charge and the extra off-peak slots to dashboards."
   }
 }

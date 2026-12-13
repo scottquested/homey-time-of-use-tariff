@@ -53,6 +53,7 @@ const DEFAULTS = {
   chargerModeCap: 'charge_mode', // its charge mode capability, if any
   boostMode: 'max_charge', // the mode that is a boost (charged at the normal rate)
   slotPrice: '', // p/kWh for extra slots; empty = the schedule's lowest rate
+  standingCharge: '', // p/day; empty = the meter device's standing_charge, if it has one
 };
 
 function minutes(hhmm) {
@@ -109,6 +110,8 @@ class TariffApp extends Homey.App {
     c.dayEnd = c.dayEnd !== false;
     c.slotPrice = c.slotPrice === '' || c.slotPrice === null ? null : Number(c.slotPrice);
     if (!Number.isFinite(c.slotPrice)) c.slotPrice = null;
+    c.standingCharge = c.standingCharge === '' || c.standingCharge === null ? null : Number(c.standingCharge);
+    if (!Number.isFinite(c.standingCharge)) c.standingCharge = null;
     c.lateMinutes = Number.isFinite(Number(c.lateMinutes)) ? Number(c.lateMinutes) : DEFAULTS.lateMinutes;
     c.schedule = (Array.isArray(c.schedule) ? c.schedule : [])
       .map((r) => ({ from: r.from, at: minutes(r.from), price: Number(r.price) }))
@@ -182,6 +185,8 @@ class TariffApp extends Homey.App {
       try {
         const dev = await this.api('GET', `/api/manager/devices/device/${encodeURIComponent(c.deviceId)}`);
         const cap = dev.capabilitiesObj && dev.capabilitiesObj[c.capabilityId];
+        const sc = dev.capabilitiesObj && dev.capabilitiesObj.standing_charge;
+        if (sc && typeof sc.value === 'number') this.state.meterStanding = sc.value; // p/day
         if (!cap) throw new Error(`"${dev.name}" has no ${c.capabilityId} value`);
         // Homey only stamps a value when it changes, and a tariff can stay the same all day, so the meter counts as
         // live while any of the device's values (e.g. its power reading) has been updated recently.
@@ -479,6 +484,8 @@ class TariffApp extends Homey.App {
       dayEndEnabled: c.dayEnd,
       charger: this.state.charger || null,
       slotPrice: pence(this.slotPrice(c)),
+      standingCharge: c.standingCharge !== null ? c.standingCharge : (this.state.meterStanding ?? null), // p/day
+      extraSlots: this.slots.slice(), // half-hour start times (ms), last ~2 days
       extraSlotsToday: this.slots.filter((x) => x >= Date.now() - 24 * 3600 * 1000)
         .map((x) => new Date(x).toISOString().slice(0, 16)),
       chargerLog: this.chargerLog.slice(-30),
