@@ -4,5 +4,8 @@
   },
   "0.3.0": {
     "en": "Daily cost totals in Homey Energy now come out right: around midnight the app sets the day's real average price, so Homey saves the day with the correct total."
+  },
+  "0.3.1": {
+    "en": "The day's average price is kept through an app restart around midnight."
   }
 }

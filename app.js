@@ -27,6 +27,7 @@ const LOG_LINES = 50;
 const DAY_END_LEAD_MIN = 3; // set the day's average this long before midnight...
 const DAY_END_HOLD_MIN = 5; // ...and keep it this long after
 const TIMELINE_KEY = 'rateTimeline';
+const DAY_END_KEY = 'dayEndLast'; // saved so a restart around midnight keeps the average for the hold
 const TIMELINE_KEEP_MS = 50 * 3600 * 1000;
 
 const DEFAULTS = {
@@ -55,7 +56,7 @@ class TariffApp extends Homey.App {
     this.lines = [];
     this.state = { price: null, source: null, lastCheck: null, lastChange: null, error: null, meter: null, note: null };
     this.override = null; // { price (pounds), baseline: the price the source wanted when it was set }
-    this.dayEnd = null; // { date, price, kwh, cost }: the last day-end average
+    this.dayEnd = this.homey.settings.get(DAY_END_KEY) || null; // { date, price, kwh, cost }: the last day-end average
     // [{ t: ms, price: pounds }]: the tariff rate from each time on, for costing each hour at its own rate
     this.timeline = (this.homey.settings.get(TIMELINE_KEY) || []).filter((x) => x && Number.isFinite(x.t));
 
@@ -74,7 +75,7 @@ class TariffApp extends Homey.App {
     });
 
     this.homey.settings.on('set', (key) => {
-      if (key === TIMELINE_KEY) return;
+      if (key === TIMELINE_KEY || key === DAY_END_KEY) return;
       clearTimeout(this.settleTimer); // the settings page saves several keys in a row
       this.settleTimer = this.homey.setTimeout(() => this.check(), 1000);
     });
@@ -316,7 +317,10 @@ class TariffApp extends Homey.App {
     if (sec >= 86400 - DAY_END_LEAD_MIN * 60) {
       try {
         const d = await this.dayCost(c, this.homeyDate(now));
-        if (d) this.dayEnd = d;
+        if (d) {
+          this.dayEnd = d;
+          this.homey.settings.set(DAY_END_KEY, d);
+        }
       } catch (err) {
         this.note(`day average failed: ${err.message}`);
       }
