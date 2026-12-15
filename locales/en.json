@@ -43,6 +43,8 @@
     "ev_price_hint": "Leave empty to use the lowest rate in your schedule.",
     "sc_legend": "Standing charge",
     "sc_label": "Standing charge (p/day)",
-    "sc_hint": "Not added to Homey Energy (it has no place for it), only reported to other apps and dashboards. Leave empty to use the meter device's standing charge, if it reports one."
+    "sc_hint": "Not added to Homey Energy (it has no place for it), only reported to other apps and dashboards. Leave empty to use the meter device's standing charge, if it reports one.",
+    "meter_vat": "The meter's prices are 5% too high",
+    "meter_vat_hint": "Some smart meters (as read by Bright / Glow) report prices with VAT added a second time, so they're exactly 5% above your supplier's (e.g. 34.54p instead of 32.89p). Compare with your bill; if so, tick this and the meter's prices and standing charge are divided by 1.05."
   }
 }

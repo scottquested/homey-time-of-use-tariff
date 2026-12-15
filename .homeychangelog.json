@@ -13,5 +13,8 @@
   },
   "0.4.1": {
     "en": "Reports the standing charge and the extra off-peak slots to dashboards."
+  },
+  "0.5.0": {
+    "en": "Closer to the bill: the EV charger's use is costed at the cheap rate, a half-hour with any charging counts as off-peak, and a setting corrects meters whose prices are 5% too high."
   }
 }

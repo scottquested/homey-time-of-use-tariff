@@ -11,7 +11,7 @@ If both are set up, the schedule is used when the meter device hasn't updated fo
 
 ## Extra off-peak slots (Intelligent Octopus Go and similar)
 
-On tariffs like Intelligent Octopus Go, the whole home also gets the off-peak rate while the car smart-charges outside the off-peak hours, in half-hour slots. The meter (and so apps like Bright) doesn't show these: the supplier re-rates those half-hours on the bill. Pick your EV charger in the settings and every half-hour in which it charges (for at least 2 minutes into the half-hour, and not in boost mode) counts as off-peak, for the live price and the day's total. The app keeps a log of the charger's state changes in its status, so you can compare it with your bill.
+On tariffs like Intelligent Octopus Go, the whole home also gets the off-peak rate while the car smart-charges outside the off-peak hours, in half-hour slots. The meter (and so apps like Bright) doesn't show these: the supplier re-rates those half-hours on the bill. Pick your EV charger in the settings and every half-hour in which it charges (not in boost mode) counts as off-peak, for the live price and the day's total, and the charger's own kWh (from Homey Energy) are costed at the cheap rate. Checked against an Octopus bill for one day: 0.7% apart. The app keeps a log of the charger's state changes in its status, so you can compare it with your bill.
 
 ## Daily cost totals
 

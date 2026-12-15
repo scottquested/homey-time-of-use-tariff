@@ -35,7 +35,9 @@ const TIMELINE_KEY = 'rateTimeline';
 const SLOTS_KEY = 'extraSlots'; // [half-hour start ms] marked off-peak because the charger charged in them
 const CHARGER_LOG_KEY = 'chargerLog'; // [{ t, charging, mode, power }] state changes, for checking against the bill
 const SLOT_MS = 30 * 60 * 1000;
-const SLOT_GRACE_MS = 2 * 60 * 1000; // charging must be seen this far into a half-hour (not just a late 'stopped')
+// Any charging seen in a half-hour makes it an extra slot: Octopus counts the whole planned half-hour (checked on
+// 13 Dec 2026: the car stopped at 06:31 and 06:30-07:00 was still off-peak on the bill).
+const SLOT_GRACE_MS = 0;
 const DAY_END_KEY = 'dayEndLast'; // saved so a restart around midnight keeps the average for the hold
 const TIMELINE_KEEP_MS = 50 * 3600 * 1000;
 
@@ -54,6 +56,7 @@ const DEFAULTS = {
   boostMode: 'max_charge', // the mode that is a boost (charged at the normal rate)
   slotPrice: '', // p/kWh for extra slots; empty = the schedule's lowest rate
   standingCharge: '', // p/day; empty = the meter device's standing_charge, if it has one
+  meterVatTwice: false, // the meter's prices (and standing charge) are 5% too high: VAT added to VAT-inclusive prices
 };
 
 function minutes(hhmm) {
@@ -108,6 +111,7 @@ class TariffApp extends Homey.App {
     c.apiKey = String(c.apiKey).trim();
     c.staleMinutes = Number(c.staleMinutes) || DEFAULTS.staleMinutes;
     c.dayEnd = c.dayEnd !== false;
+    c.meterVatTwice = c.meterVatTwice === true;
     c.slotPrice = c.slotPrice === '' || c.slotPrice === null ? null : Number(c.slotPrice);
     if (!Number.isFinite(c.slotPrice)) c.slotPrice = null;
     c.standingCharge = c.standingCharge === '' || c.standingCharge === null ? null : Number(c.standingCharge);
@@ -186,7 +190,7 @@ class TariffApp extends Homey.App {
         const dev = await this.api('GET', `/api/manager/devices/device/${encodeURIComponent(c.deviceId)}`);
         const cap = dev.capabilitiesObj && dev.capabilitiesObj[c.capabilityId];
         const sc = dev.capabilitiesObj && dev.capabilitiesObj.standing_charge;
-        if (sc && typeof sc.value === 'number') this.state.meterStanding = sc.value; // p/day
+        if (sc && typeof sc.value === 'number') this.state.meterStanding = c.meterVatTwice ? sc.value / 1.05 : sc.value; // p/day
         if (!cap) throw new Error(`"${dev.name}" has no ${c.capabilityId} value`);
         // Homey only stamps a value when it changes, and a tariff can stay the same all day, so the meter counts as
         // live while any of the device's values (e.g. its power reading) has been updated recently.
@@ -195,7 +199,7 @@ class TariffApp extends Homey.App {
         const ageMin = Math.round((Date.now() - updated) / 60000);
         this.state.meter = { name: dev.name, value: cap.value, updated: updated ? new Date(updated).toISOString() : null, ageMin };
         if (typeof cap.value === 'number' && Number.isFinite(cap.value) && ageMin <= c.staleMinutes) {
-          const meterPrice = this.toPounds(cap.value, c.unit);
+          const meterPrice = this.toPounds(cap.value, c.unit) / (c.meterVatTwice ? 1.05 : 1);
           // A late meter: the schedule has switched rate, the meter's price differs and hasn't changed since the
           // switch, and the grace time is up. Use the schedule until the meter changes (after which the meter wins,
           // so a meter whose rates differ from the schedule, e.g. after a price rise, still has the final say).
@@ -414,8 +418,16 @@ class TariffApp extends Homey.App {
       if (!(end > start)) continue;
       const rate = this.rateOver(c, start, end);
       if (rate === null) continue;
+      // The EV charger's share (when Homey knows it) only charges in cheap slots, so it's costed at the hour's
+      // cheapest half-hour rate; the rest of the home at the hour's average (Homey's report is hourly).
+      const ev = Math.min(k, e.evChargerChargedPeriod || 0);
+      let low = rate;
+      for (let h = start; h < end; h += SLOT_MS) {
+        const r = this.rateOver(c, h, Math.min(h + SLOT_MS, end));
+        if (r !== null && r < low) low = r;
+      }
       kwh += k;
-      cost += k * rate;
+      cost += ev * low + (k - ev) * rate;
     }
     return kwh > 0 ? { date, kwh, cost, price: cost / kwh } : null;
   }

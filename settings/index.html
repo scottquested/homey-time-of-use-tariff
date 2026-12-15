@@ -58,6 +58,14 @@
       <p class="homey-form-hint" data-i18n="settings.meter_late_hint"></p>
       <p class="homey-form-hint" data-i18n="settings.meter_hint"></p>
     </div>
+    <div class="homey-form-group">
+      <label class="homey-form-checkbox">
+        <input class="homey-form-checkbox-input" id="meterVatTwice" type="checkbox" />
+        <span class="homey-form-checkbox-checkmark"></span>
+        <span class="homey-form-checkbox-text" data-i18n="settings.meter_vat"></span>
+      </label>
+      <p class="homey-form-hint" data-i18n="settings.meter_vat_hint"></p>
+    </div>
   </fieldset>
 
   <fieldset class="homey-form-fieldset">
@@ -221,6 +229,7 @@
         $('lateMinutes').value = (await get('lateMinutes')) ?? 5;
         $('clock').value = (await get('clock')) || 'local';
         $('dayEnd').checked = (await get('dayEnd')) !== false;
+        $('meterVatTwice').checked = (await get('meterVatTwice')) === true;
         $('slotPrice').value = (await get('slotPrice')) ?? '';
         $('standingCharge').value = (await get('standingCharge')) ?? '';
         savedBoost = (await get('boostMode')) ?? 'max_charge';
@@ -253,6 +262,7 @@
           await set('schedule', schedule);
           await set('clock', $('clock').value);
           await set('dayEnd', $('dayEnd').checked);
+          await set('meterVatTwice', $('meterVatTwice').checked);
           await set('chargerId', $('chargerId').value);
           await set('boostMode', $('boostMode').value);
           await set('standingCharge', $('standingCharge').value === '' ? '' : Number($('standingCharge').value));
